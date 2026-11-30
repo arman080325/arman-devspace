@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/auth/auth-form";
 import { getSafeRedirectPath } from "@/lib/api-helpers";
 import { getSessionUser } from "@/lib/auth";
+import { AUTH_ERROR_MESSAGES } from "@/lib/constants";
 
 export const metadata: Metadata = {
   title: "Create Account",
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 async function RegisterContent({
   searchParams,
 }: {
-  searchParams: Promise<{ redirect?: string; next?: string }>;
+  searchParams: Promise<{ redirect?: string; next?: string; error?: string }>;
 }) {
   const user = await getSessionUser();
   const params = await searchParams;
@@ -27,11 +28,14 @@ async function RegisterContent({
     redirect(redirectTarget);
   }
 
+  const initialError = params.error ? (AUTH_ERROR_MESSAGES[params.error] ?? null) : null;
+
   return (
     <AuthForm
       mode="register"
       redirectTo={redirectTarget}
       hasExplicitRedirect={hasExplicitRedirect}
+      initialError={initialError}
     />
   );
 }
@@ -39,7 +43,7 @@ async function RegisterContent({
 export default function RegisterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ redirect?: string; next?: string }>;
+  searchParams: Promise<{ redirect?: string; next?: string; error?: string }>;
 }) {
   return (
     <Suspense

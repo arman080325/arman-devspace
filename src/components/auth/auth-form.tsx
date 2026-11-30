@@ -18,12 +18,10 @@ import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 
 import { Mark, Tagline, Wordmark } from "@/components/redesign/brand";
+import { GithubIcon, GoogleIcon } from "@/components/redesign/glyphs";
 import { Button, ErrorBanner, cx } from "@/components/redesign/ui";
 import { loadWorkspacePreferences } from "@/lib/preferences";
-import {
-  createSupabaseBrowserClient,
-  isSupabaseConfiguredClient,
-} from "@/lib/supabase/client";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getSafeRedirectPath, loginSchema, signupSchema } from "@/lib/validations";
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -87,10 +85,17 @@ export function AuthForm({
   const isRegister = mode === "register";
   const [showPassword, setShowPassword] = React.useState(false);
   const [capsLockOn, setCapsLockOn] = React.useState(false);
+  const [prevInitialError, setPrevInitialError] = React.useState(initialError);
   const [serverError, setServerError] = React.useState<string | null>(initialError);
-  const [oauthLoading, setOauthLoading] = React.useState(false);
+  const [oauthLoadingProvider, setOauthLoadingProvider] = React.useState<
+    "google" | "github" | null
+  >(null);
   const [authSucceeded, setAuthSucceeded] = React.useState(false);
-  const supabaseAvailable = isSupabaseConfiguredClient();
+
+  if (initialError !== prevInitialError) {
+    setPrevInitialError(initialError);
+    setServerError(initialError);
+  }
 
   const safeExplicitRedirect = getSafeRedirectPath(redirectTo, "/dashboard");
 
@@ -121,7 +126,7 @@ export function AuthForm({
 
   const watchedEmail = useWatch({ control, name: "email" }) ?? "";
   const watchedPassword = useWatch({ control, name: "password" }) ?? "";
-  const busy = isSubmitting || authSucceeded || oauthLoading;
+  const busy = isSubmitting || authSucceeded || oauthLoadingProvider !== null;
 
   const onSubmit = async (values: AuthValues) => {
     setServerError(null);
@@ -161,25 +166,63 @@ export function AuthForm({
     }
   };
 
-  const handleGoogleOAuth = async () => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
-    setOauthLoading(true);
+  const handleOAuthSignIn = async (provider: "google" | "github") => {
+    const providerLabel = provider === "google" ? "Google" : "GitHub";
     setServerError(null);
 
-    const targetRedirect = getEffectiveRedirect();
-    const callbackUrl = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
-      targetRedirect,
-    )}`;
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setServerError(
+        `${providerLabel} sign-in is temporarily unavailable. Please sign in with email and password.`,
+      );
+      return;
+    }
 
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: callbackUrl },
-    });
+    setOauthLoadingProvider(provider);
 
-    if (error) {
-      setServerError(error.message);
-      setOauthLoading(false);
+    try {
+      const targetRedirect = getEffectiveRedirect();
+      const callbackUrl = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
+        targetRedirect,
+      )}`;
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: callbackUrl,
+          ...(provider === "github" ? { scopes: "read:user user:email" } : {}),
+        },
+      });
+
+      if (error) {
+        setOauthLoadingProvider(null);
+        const msg = error.message.toLowerCase();
+        if (msg.includes("not enabled") || msg.includes("unsupported provider")) {
+          setServerError(
+            `This social sign-in option is temporarily disabled or not configured. Please sign in with email and password.`,
+          );
+        } else if (
+          msg.includes("popup_closed") ||
+          msg.includes("cancelled") ||
+          msg.includes("access_denied")
+        ) {
+          setServerError(`${providerLabel} authentication was cancelled.`);
+        } else {
+          setServerError(
+            `${providerLabel} authentication could not be completed (${error.message}). Please try again or use email and password.`,
+          );
+        }
+        return;
+      }
+
+      if (data?.url) {
+        window.location.href = data.url;
+      }
+    } catch {
+      setOauthLoadingProvider(null);
+      setServerError(
+        `Unable to reach ${providerLabel} authentication service. Please check your connection or sign in with email.`,
+      );
     }
   };
 
@@ -300,6 +343,46 @@ export function AuthForm({
               <ErrorBanner>{serverError}</ErrorBanner>
             </div>
           )}
+
+          {/* Social Authentication options prominently above credentials */}
+          <div className="space-y-2.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="l"
+              loading={oauthLoadingProvider === "google"}
+              disabled={busy}
+              onClick={() => handleOAuthSignIn("google")}
+              icon={<GoogleIcon size={16} />}
+              className="min-h-11 w-full gap-2.5 font-medium"
+            >
+              Continue with Google
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="l"
+              loading={oauthLoadingProvider === "github"}
+              disabled={busy}
+              onClick={() => handleOAuthSignIn("github")}
+              icon={<GithubIcon size={16} />}
+              className="min-h-11 w-full gap-2.5 font-medium"
+            >
+              Continue with GitHub
+            </Button>
+          </div>
+
+          <div
+            className="my-5 flex items-center gap-3 text-2xs uppercase tracking-wider text-fg3"
+            role="separator"
+            aria-label="Or continue with email"
+          >
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+            <span className="font-mono text-[10px] font-medium tracking-widest text-fg3">
+              OR CONTINUE WITH EMAIL
+            </span>
+            <span className="h-px flex-1 bg-line" aria-hidden="true" />
+          </div>
 
           <form
             method="POST"
@@ -482,27 +565,6 @@ export function AuthForm({
             </Button>
           </form>
 
-          {supabaseAvailable && (
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center gap-2.5 text-2xs uppercase tracking-wider text-fg3">
-                <span className="h-px flex-1 bg-line" />
-                <span>or continue with</span>
-                <span className="h-px flex-1 bg-line" />
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="l"
-                loading={oauthLoading}
-                disabled={busy}
-                onClick={handleGoogleOAuth}
-                className="min-h-11 w-full"
-              >
-                Continue with Google (Supabase OAuth)
-              </Button>
-            </div>
-          )}
-
           <div className="mt-5 space-y-2 border-t border-line pt-4 text-xs text-fg2">
             {isRegister ? (
               <p>
@@ -526,8 +588,8 @@ export function AuthForm({
               </p>
             )}
             <p className="text-2xs text-fg3">
-              Forgot password or need owner recovery? Verify your account via Supabase
-              OAuth or update server credentials in the operator environment.
+              Forgot password or need owner recovery? Verify your account via social login
+              or update server credentials in the operator environment.
             </p>
           </div>
         </main>
