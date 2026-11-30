@@ -761,9 +761,9 @@ export function SettingsWorkspace({
                       <dt className="text-2xs text-fg3">Authentication Method</dt>
                       <dd className="mt-0.5 font-medium text-fg">
                         {account.authProvider === "hybrid"
-                          ? "Credentials + Google (Supabase OAuth)"
+                          ? "Credentials + Social (Google / GitHub)"
                           : account.authProvider === "oauth"
-                            ? "Google (Supabase OAuth)"
+                            ? "Social Login (Google / GitHub)"
                             : "Local Credentials (scrypt hash)"}
                       </dd>
                     </div>
@@ -821,8 +821,7 @@ export function SettingsWorkspace({
                   <div>
                     <p className="text-sm font-medium text-fg">Sign out of workstation</p>
                     <p className="text-2xs text-fg3">
-                      Clears your HttpOnly session cookie and Supabase auth session if
-                      active.
+                      Clears your HttpOnly session cookie and active workstation session.
                     </p>
                   </div>
                   <Button

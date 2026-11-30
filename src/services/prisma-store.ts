@@ -331,6 +331,15 @@ export async function syncExternalAuthUser(input: {
     });
 
     if (existing) {
+      // Prevent unverified external identity from linking to or accessing an existing credentialed or owner account
+      if (
+        !input.isEmailVerified &&
+        (existing.passwordHash !== null || existing.role === "owner") &&
+        existing.supabaseId !== input.supabaseId
+      ) {
+        throw new Error("UNVERIFIED_EMAIL_LINK_PREVENTED");
+      }
+
       const willBeOwner = existing.role === "owner" || isEligibleOwner;
       const updated = await tx.user.update({
         where: { id: existing.id },

@@ -7,7 +7,31 @@ import { syncExternalAuthUser } from "@/services/devspace-store";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextPath = getSafeRedirectPath(searchParams.get("next"), "/dashboard");
+  const rawTarget = searchParams.get("next") ?? searchParams.get("redirect");
+  const nextPath = getSafeRedirectPath(rawTarget, "/dashboard");
+
+  const errorParam = searchParams.get("error");
+  const errorDescription = searchParams.get("error_description")?.toLowerCase() || "";
+
+  if (errorParam) {
+    if (
+      errorParam === "unsupported_provider" ||
+      errorDescription.includes("not enabled") ||
+      errorDescription.includes("unsupported provider")
+    ) {
+      return NextResponse.redirect(
+        new URL("/login?error=oauth-provider-disabled", origin),
+      );
+    }
+    if (
+      errorParam === "access_denied" ||
+      errorDescription.includes("cancelled") ||
+      errorDescription.includes("denied")
+    ) {
+      return NextResponse.redirect(new URL("/login?error=oauth-access-denied", origin));
+    }
+    return NextResponse.redirect(new URL("/login?error=oauth-failed", origin));
+  }
 
   if (!code) {
     return NextResponse.redirect(new URL("/login?error=oauth-missing-code", origin));
@@ -20,6 +44,12 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error || !data.user || !data.user.email) {
+    const errorMsg = error?.message?.toLowerCase() || "";
+    if (errorMsg.includes("not enabled") || errorMsg.includes("unsupported provider")) {
+      return NextResponse.redirect(
+        new URL("/login?error=oauth-provider-disabled", origin),
+      );
+    }
     return NextResponse.redirect(new URL("/login?error=oauth-failed", origin));
   }
 
@@ -36,14 +66,21 @@ export async function GET(request: Request) {
     typeof data.user.email_confirmed_at === "string" &&
     data.user.email_confirmed_at.trim().length > 0;
 
-  const sessionUser = await syncExternalAuthUser({
-    email: data.user.email,
-    name: displayName,
-    supabaseId: data.user.id,
-    isEmailVerified,
-  });
+  try {
+    const sessionUser = await syncExternalAuthUser({
+      email: data.user.email,
+      name: displayName,
+      supabaseId: data.user.id,
+      isEmailVerified,
+    });
 
-  await setSessionCookie(sessionUser);
+    await setSessionCookie(sessionUser);
 
-  return NextResponse.redirect(new URL(nextPath, origin));
+    return NextResponse.redirect(new URL(nextPath, origin));
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === "UNVERIFIED_EMAIL_LINK_PREVENTED") {
+      return NextResponse.redirect(new URL("/login?error=unverified-email", origin));
+    }
+    return NextResponse.redirect(new URL("/login?error=oauth-failed", origin));
+  }
 }

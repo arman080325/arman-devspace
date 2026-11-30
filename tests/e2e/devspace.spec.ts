@@ -71,6 +71,41 @@ test.describe("Arman's Devspace end-to-end & responsive QA", () => {
     }
   });
 
+  test("login and register pages render Google & GitHub social auth buttons and accessible divider", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue with GitHub" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("separator", { name: /Or continue with email/i }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Sign in$/i })).toBeVisible();
+
+    await page.goto("/register");
+    await expect(
+      page.getByRole("button", { name: "Continue with Google" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue with GitHub" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("separator", { name: /Or continue with email/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Create workspace account/i }),
+    ).toBeVisible();
+
+    await page.goto("/login?error=oauth-provider-disabled");
+    await expect(page.locator("main [role='alert']").first()).toContainText(
+      "This social sign-in option is temporarily disabled or not configured. Please sign in with email and password.",
+    );
+  });
+
   test("complete authenticated journey across workspace, activity, roadmaps, journal, analytics, settings, and sign-out", async ({
     page,
   }) => {

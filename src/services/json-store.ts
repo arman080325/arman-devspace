@@ -394,6 +394,15 @@ export async function syncExternalAuthUser(input: {
   return mutateStore((store) => {
     const existing = store.users.find((u) => u.email === normalizedEmail);
     if (existing) {
+      // Prevent unverified external identity from linking to or accessing an existing credentialed or owner account
+      if (
+        !input.isEmailVerified &&
+        (Boolean(existing.passwordHash) || existing.role === "owner") &&
+        existing.id !== input.supabaseId
+      ) {
+        throw new Error("UNVERIFIED_EMAIL_LINK_PREVENTED");
+      }
+
       if (isEligibleOwner && existing.role !== "owner") {
         existing.role = "owner";
       }
