@@ -17,6 +17,7 @@ import { FieldView } from "./field-view";
 import { PlatesView } from "./plates-view";
 import { ListView } from "./list-view";
 import { projectToCellPhase } from "@/components/redesign/Hundred";
+import { matchesProjectSearch } from "@/lib/project-search";
 import type { Difficulty, Project } from "@/types/project";
 import type { Health, Phase } from "@/components/redesign/types";
 
@@ -168,10 +169,6 @@ export function ExplorerPage({
 
   // Filter and search matching logic
   const filteredProjects = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const isNum = /^\d{1,3}$/.test(q);
-    const numVal = isNum ? parseInt(q, 10) : null;
-
     return projects.filter((p) => {
       // Locked filters (e.g. within learning tracks or categories)
       if (lockDifficulty && p.difficulty !== lockDifficulty) return false;
@@ -215,24 +212,7 @@ export function ExplorerPage({
       }
 
       // Search matching
-      if (q) {
-        // Direct number match: "31" or "031"
-        const padNum = String(p.number).padStart(3, "0");
-        if (numVal !== null && p.number === numVal) return true;
-        if (padNum.includes(q) || String(p.number).includes(q)) return true;
-
-        // Title and description match
-        if (p.title.toLowerCase().includes(q)) return true;
-        if (p.description.toLowerCase().includes(q)) return true;
-        if (p.category.toLowerCase().includes(q)) return true;
-
-        // Technologies match
-        if (p.technologies?.some((t) => t.toLowerCase().includes(q))) return true;
-
-        return false;
-      }
-
-      return true;
+      return matchesProjectSearch(p, searchQuery);
     });
   }, [projects, searchQuery, filters, lockDifficulty, lockCategory]);
 

@@ -12,6 +12,7 @@ import {
   Pin,
 } from "lucide-react";
 import { PhaseGlyph } from "@/components/redesign/glyphs";
+import { parseProjectNumberQuery } from "@/lib/project-search";
 import {
   Button,
   Checkbox,
@@ -188,17 +189,15 @@ export function ExplorerToolbar({
   const suggestions = useMemo(() => {
     if (!cleanQuery) return { projects: [], techs: [], categories: [], isNum: false };
     const q = cleanQuery.toLowerCase();
-    const isNum = /^\d{1,3}$/.test(q) && Number(q) >= 1 && Number(q) <= 100;
+    const parsedNum = parseProjectNumberQuery(cleanQuery);
+    const isNum = parsedNum !== null && parsedNum <= 100;
 
     const matchedProjects = allProjects
       .filter((p) => {
-        const padNum = String(p.number).padStart(3, "0");
-        return (
-          padNum.includes(q) ||
-          String(p.number) === q ||
-          p.title.toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q)
-        );
+        if (parsedNum !== null) {
+          return p.number === parsedNum;
+        }
+        return p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q);
       })
       .slice(0, 4);
 

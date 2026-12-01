@@ -5,6 +5,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { ExplorerPage } from "@/components/explorer";
 import { CategoriesOverview } from "@/components/paths";
 import { projects as canonicalProjects } from "@/data/projects";
+import { matchesProjectSearch, parseProjectNumberQuery } from "@/lib/project-search";
 import type { Project, WorkspaceStats } from "@/types/project";
 
 // Mock next/navigation
@@ -83,6 +84,93 @@ describe("Milestone 4 — Project Explorer & Categories Redesign", () => {
       // Should show project #031
       expect(screen.getByText("031")).toBeDefined();
       expect(screen.queryByText("001")).toBeNull();
+    });
+
+    it.each([
+      { query: "#24", expectedPadded: "024", expectedNumber: 24 },
+      { query: "24", expectedPadded: "024", expectedNumber: 24 },
+      { query: "024", expectedPadded: "024", expectedNumber: 24 },
+      { query: "#024", expectedPadded: "024", expectedNumber: 24 },
+      { query: "#1", expectedPadded: "001", expectedNumber: 1 },
+      { query: "001", expectedPadded: "001", expectedNumber: 1 },
+      { query: "#100", expectedPadded: "100", expectedNumber: 100 },
+      { query: "100", expectedPadded: "100", expectedNumber: 100 },
+    ])(
+      "normalizes project number query '$query' to Project #$expectedPadded",
+      ({ query, expectedPadded, expectedNumber }) => {
+        expect(parseProjectNumberQuery(query)).toBe(expectedNumber);
+        const unitMatches = canonicalProjects.filter((p) =>
+          matchesProjectSearch(p, query),
+        );
+        expect(unitMatches.map((p) => p.number)).toEqual([expectedNumber]);
+
+        render(<ExplorerPage initialProjects={canonicalProjects} initialView="plates" />);
+        const input = screen.getByRole("combobox");
+        fireEvent.change(input, { target: { value: query } });
+
+        expect(screen.getByText(expectedPadded)).toBeDefined();
+        expect(screen.getByText("Showing 1 of 100")).toBeDefined();
+        if (expectedNumber !== 1) {
+          expect(screen.queryByText("001")).toBeNull();
+        }
+        if (expectedNumber !== 10) {
+          expect(screen.queryByText("010")).toBeNull();
+        }
+      },
+    );
+
+    it("does not trigger accidental numeric matches on bare '#' or whitespace", () => {
+      expect(parseProjectNumberQuery("#")).toBeNull();
+      expect(parseProjectNumberQuery("  #  ")).toBeNull();
+      expect(parseProjectNumberQuery("")).toBeNull();
+      expect(parseProjectNumberQuery("   ")).toBeNull();
+      expect(parseProjectNumberQuery("##24")).toBeNull();
+      expect(parseProjectNumberQuery("000")).toBeNull();
+
+      // Bare '#' must not match numbered projects without '#' in text (e.g. #001, #024)
+      expect(matchesProjectSearch(canonicalProjects[0], "#")).toBe(false);
+      expect(matchesProjectSearch(canonicalProjects[23], "#")).toBe(false);
+
+      // Empty or whitespace input preserves all 100 projects
+      render(<ExplorerPage initialProjects={canonicalProjects} initialView="plates" />);
+      const input = screen.getByRole("combobox");
+      fireEvent.change(input, { target: { value: "#" } });
+      expect(screen.queryByText("001")).toBeNull();
+
+      fireEvent.change(input, { target: { value: "" } });
+      expect(screen.getByText("001")).toBeDefined();
+      expect(screen.getByText("024")).toBeDefined();
+    });
+
+    it("supports Enter-key quick jump and combines numeric search with category filters and list sorting", () => {
+      render(<ExplorerPage initialProjects={canonicalProjects} initialView="list" />);
+
+      const input = screen.getByRole("combobox");
+      fireEvent.change(input, { target: { value: "#24" } });
+
+      expect(screen.getByText("#024")).toBeDefined();
+      expect(screen.getByText("Quiz Game Multiplayer")).toBeDefined();
+
+      // Sorting column headers remain interactive alongside active numeric search
+      const titleSortBtn = screen.getByRole("button", {
+        name: /Project Title & Specification/i,
+      });
+      fireEvent.click(titleSortBtn);
+      expect(screen.getByText("Quiz Game Multiplayer")).toBeDefined();
+
+      // Category filter narrows down cleanly when combined with numeric search
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Category/i, expanded: false }),
+      );
+      fireEvent.click(screen.getByLabelText(/Security/i));
+      expect(screen.getByText("No projects match this table view")).toBeDefined();
+
+      // Reset filters and verify Enter key jump with '#24'
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: "#24" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(mockPush).toHaveBeenCalledWith("/projects/quiz-game-multiplayer");
     });
 
     it("filters projects by title substring case-insensitively", () => {
