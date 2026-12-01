@@ -414,6 +414,9 @@ describe("Redesign Milestone 3 Dashboard & The Hundred", () => {
 
   describe("MilestonesPanel component", () => {
     it("renders upcoming and overdue milestones", () => {
+      const futureDate = new Date(Date.now() + 14 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
       const milestones = [
         {
           id: "m-1",
@@ -421,7 +424,7 @@ describe("Redesign Milestone 3 Dashboard & The Hundred", () => {
           projectTitle: "Social Media Platform",
           projectSlug: "social-media-platform",
           projectNumber: 31,
-          dueDate: "2026-12-01",
+          dueDate: futureDate,
         },
         {
           id: "m-2",

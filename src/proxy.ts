@@ -11,24 +11,14 @@ const PROTECTED_PREFIXES = [
   "/settings",
 ];
 
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-
-  if (isProtected) {
-    const hasSessionCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
-    if (!hasSessionCookie) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
-
-  const response = NextResponse.next();
-
+/**
+ * Applies defensive HTTP security headers consistently across pass-through and
+ * redirect responses, adding `X-Robots-Tag` on protected routes and redirects.
+ */
+export function applySecurityHeaders(
+  response: NextResponse,
+  isProtected: boolean,
+): NextResponse {
   // Security headers (Section 13)
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
@@ -41,6 +31,25 @@ export function proxy(request: NextRequest) {
   }
 
   return response;
+}
+
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  if (isProtected) {
+    const hasSessionCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
+    if (!hasSessionCookie) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirect", pathname);
+      return applySecurityHeaders(NextResponse.redirect(loginUrl), true);
+    }
+  }
+
+  return applySecurityHeaders(NextResponse.next(), isProtected);
 }
 
 export const config = {

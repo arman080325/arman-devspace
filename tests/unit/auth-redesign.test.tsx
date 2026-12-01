@@ -47,27 +47,78 @@ describe("Milestone 7 — Authentication Polish, Security & Route Protection", (
       );
     });
 
-    it("redirects unauthenticated requests for protected routes including /settings and /activity", () => {
-      for (const path of ["/settings", "/activity", "/dashboard", "/kanban"]) {
+    const assertStandardSecurityHeaders = (headers: Headers) => {
+      expect(headers.get("X-Frame-Options")).toBe("DENY");
+      expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+      expect(headers.get("Permissions-Policy")).toBe(
+        "camera=(), microphone=(), geolocation=()",
+      );
+    };
+
+    it("redirects unauthenticated requests for all protected routes with full security headers", () => {
+      const protectedPaths = [
+        "/dashboard",
+        "/activity",
+        "/kanban",
+        "/journal",
+        "/analytics",
+        "/settings",
+      ];
+
+      for (const path of protectedPaths) {
         const req = new NextRequest(`http://localhost:3000${path}`);
         const res = proxy(req);
         expect(res.status).toBe(307);
         const location = res.headers.get("location");
-        expect(location).toContain(`/login?redirect=${encodeURIComponent(path)}`);
+        expect(location).toBe(
+          `http://localhost:3000/login?redirect=${encodeURIComponent(path)}`,
+        );
+        assertStandardSecurityHeaders(res.headers);
+        expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
       }
     });
 
-    it("sets X-Robots-Tag and security headers when session cookie is present", () => {
-      const req = new NextRequest("http://localhost:3000/settings", {
-        headers: {
-          cookie: `${SESSION_COOKIE_NAME}=dummy.jwt.token`,
-        },
-      });
+    it("preserves full redirect path and applies security headers on nested protected subpaths", () => {
+      const req = new NextRequest("http://localhost:3000/settings/integrations");
       const res = proxy(req);
-      expect(res.status).toBe(200);
-      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
-      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(
+        `http://localhost:3000/login?redirect=${encodeURIComponent("/settings/integrations")}`,
+      );
+      assertStandardSecurityHeaders(res.headers);
       expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    });
+
+    it("sets X-Robots-Tag and security headers without redirecting when session cookie is present", () => {
+      for (const path of [
+        "/dashboard",
+        "/activity",
+        "/kanban",
+        "/journal",
+        "/analytics",
+        "/settings",
+      ]) {
+        const req = new NextRequest(`http://localhost:3000${path}`, {
+          headers: {
+            cookie: `${SESSION_COOKIE_NAME}=dummy.jwt.token`,
+          },
+        });
+        const res = proxy(req);
+        expect(res.status).toBe(200);
+        assertStandardSecurityHeaders(res.headers);
+        expect(res.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      }
+    });
+
+    it("applies standard security headers without X-Robots-Tag on public routes", () => {
+      for (const path of ["/", "/projects", "/login"]) {
+        const req = new NextRequest(`http://localhost:3000${path}`);
+        const res = proxy(req);
+        expect(res.status).toBe(200);
+        assertStandardSecurityHeaders(res.headers);
+        expect(res.headers.get("X-Robots-Tag")).toBeNull();
+      }
     });
   });
 
