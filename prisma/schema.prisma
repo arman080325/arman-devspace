@@ -157,6 +157,7 @@ model UserProjectProgress {
   bookmarked                Boolean       @default(false)
   localClonePath            String?
   deploymentUrl             String?
+  vercelProjectId           String?
   originalArchitecture      String?
   modernizationArchitecture String?
   technicalDocumentation    String?

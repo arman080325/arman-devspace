@@ -54,6 +54,7 @@ interface StoredProgress {
   bookmarked: boolean;
   localClonePath: string | null;
   deploymentUrl: string | null;
+  vercelProjectId?: string | null;
   originalArchitecture: string | null;
   modernizationArchitecture: string | null;
   technicalDocumentation: string | null;
@@ -228,6 +229,7 @@ function mergeProject(
     completionPercentage: progress?.completionPercentage ?? 0,
     localClonePath: progress?.localClonePath ?? null,
     deploymentUrl: progress?.deploymentUrl ?? null,
+    vercelProjectId: progress?.vercelProjectId ?? null,
     originalArchitecture: progress?.originalArchitecture ?? null,
     modernizationArchitecture: progress?.modernizationArchitecture ?? null,
     technicalDocumentation: progress?.technicalDocumentation ?? null,
@@ -579,6 +581,7 @@ export async function getProjectDetail(
       completionPercentage: merged.completionPercentage ?? 0,
       localClonePath: storedProgress?.localClonePath ?? null,
       deploymentUrl: storedProgress?.deploymentUrl ?? null,
+      vercelProjectId: storedProgress?.vercelProjectId ?? null,
       originalArchitecture: storedProgress?.originalArchitecture ?? null,
       modernizationArchitecture: storedProgress?.modernizationArchitecture ?? null,
       technicalDocumentation: storedProgress?.technicalDocumentation ?? null,
@@ -887,6 +890,7 @@ export async function updateProjectProgress(
     completionPercentage?: number;
     localClonePath?: string | null;
     deploymentUrl?: string | null;
+    vercelProjectId?: string | null;
     originalArchitecture?: string | null;
     modernizationArchitecture?: string | null;
     technicalDocumentation?: string | null;
@@ -923,6 +927,10 @@ export async function updateProjectProgress(
         patch.deploymentUrl !== undefined
           ? patch.deploymentUrl
           : (existing?.deploymentUrl ?? null),
+      vercelProjectId:
+        patch.vercelProjectId !== undefined
+          ? patch.vercelProjectId
+          : (existing?.vercelProjectId ?? null),
       originalArchitecture:
         patch.originalArchitecture !== undefined
           ? patch.originalArchitecture
@@ -965,6 +973,13 @@ export async function updateProjectProgress(
     }
     if (patch.deploymentUrl !== undefined) {
       summaryParts.push("Updated deployment URL");
+    }
+    if (patch.vercelProjectId !== undefined) {
+      summaryParts.push(
+        patch.vercelProjectId
+          ? "Configured project Vercel ID"
+          : "Cleared project Vercel ID",
+      );
     }
     if (
       patch.originalArchitecture !== undefined ||

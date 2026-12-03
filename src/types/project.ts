@@ -180,6 +180,7 @@ export interface Project {
   testingSummary?: string | null;
   localClonePath?: string | null;
   deploymentUrl?: string | null;
+  vercelProjectId?: string | null;
   bookmarked?: boolean;
   completionPercentage?: number;
   lastAccessedAt?: string | null;
@@ -218,6 +219,7 @@ export interface ProjectProgress {
   completionPercentage: number;
   localClonePath: string | null;
   deploymentUrl: string | null;
+  vercelProjectId?: string | null;
   originalArchitecture: string | null;
   modernizationArchitecture: string | null;
   technicalDocumentation: string | null;

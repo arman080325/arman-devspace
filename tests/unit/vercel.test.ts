@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchVercelDeployments, isVercelConfigured } from "@/services/vercel";
+import {
+  fetchPlatformVercelDeployments,
+  fetchProjectVercelDeployments,
+  fetchVercelDeployments,
+  isVercelConfigured,
+} from "@/services/vercel";
 
 describe("Vercel Platform Service", () => {
   const originalEnv = process.env;
@@ -121,5 +126,63 @@ describe("Vercel Platform Service", () => {
     expect(result.configured).toBe(true);
     expect(result.deployments).toEqual([]);
     expect(result.error).toContain("timed out");
+  });
+
+  it("fetchProjectVercelDeployments never falls back to global VERCEL_PROJECT_ID when unmapped", async () => {
+    process.env.VERCEL_TOKEN = "valid-token";
+    process.env.VERCEL_PROJECT_ID = "prj_central_devspace";
+
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
+
+    const unmapped = await fetchProjectVercelDeployments({ vercelProjectId: null });
+    expect(unmapped).toEqual({ configured: false, deployments: [] });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const emptyStr = await fetchProjectVercelDeployments({ vercelProjectId: "   " });
+    expect(emptyStr).toEqual({ configured: false, deployments: [] });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("fetchProjectVercelDeployments queries strictly the project-specific ID and fetchPlatformVercelDeployments uses global ID", async () => {
+    process.env.VERCEL_TOKEN = "valid-token";
+    process.env.VERCEL_PROJECT_ID = "prj_central_devspace";
+
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            deployments: [
+              {
+                uid: "dpl_proj_1",
+                projectId: "prj_custom_app",
+                name: "custom-app",
+                url: "custom-app.vercel.app",
+                readyState: "READY",
+                created: 1700000000000,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    globalThis.fetch = fetchMock;
+
+    const projRes = await fetchProjectVercelDeployments({
+      vercelProjectId: "prj_custom_app",
+      limit: 5,
+    });
+    expect(projRes.configured).toBe(true);
+    expect(projRes.deployments[0]?.projectId).toBe("prj_custom_app");
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("projectId=prj_custom_app"),
+      expect.any(Object),
+    );
+
+    await fetchPlatformVercelDeployments({ limit: 3 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("projectId=prj_central_devspace"),
+      expect.any(Object),
+    );
   });
 });

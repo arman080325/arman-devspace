@@ -132,6 +132,7 @@ export function ProjectWorkspace({
             completionPercentage: 0,
             localClonePath: null,
             deploymentUrl: null,
+            vercelProjectId: null,
             originalArchitecture: null,
             modernizationArchitecture: null,
             technicalDocumentation: null,
@@ -457,6 +458,40 @@ export function ProjectWorkspace({
     [project.slug, requireAuthOrRedirect],
   );
 
+  const handleSaveVercelProjectId = useCallback(
+    async (vercelProjectId: string | null) => {
+      if (!requireAuthOrRedirect()) return;
+      try {
+        const res = await fetch(`/api/projects/${project.slug}/progress`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ vercelProjectId }),
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          progress?: { vercelProjectId?: string | null };
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to update Vercel Project ID");
+        }
+        const savedId = json.progress?.vercelProjectId ?? vercelProjectId ?? null;
+        setProgress((prev) => (prev ? { ...prev, vercelProjectId: savedId } : null));
+        setFeedback({
+          type: "success",
+          text: savedId
+            ? "Project-level Vercel mapping saved."
+            : "Project-level Vercel mapping cleared.",
+        });
+      } catch (err) {
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to save Vercel Project ID.",
+        });
+      }
+    },
+    [project.slug, requireAuthOrRedirect],
+  );
+
   const handleSaveArchitectureDocs = useCallback(
     async (docs: {
       localClonePath?: string | null;
@@ -678,6 +713,7 @@ export function ProjectWorkspace({
             progress={progress}
             onAddDeployment={handleAddDeployment}
             onDeleteDeployment={handleDeleteDeployment}
+            onSaveVercelProjectId={handleSaveVercelProjectId}
           />
         )}
 

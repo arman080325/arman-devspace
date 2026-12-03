@@ -1,17 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2, ArrowUpRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, Trash2, ArrowUpRight, RefreshCw, Link2Off } from "lucide-react";
 import { Panel, Button, Empty } from "@/components/redesign/ui";
 import { EnvChip } from "@/components/redesign/signature";
 import { StatusGlyph } from "@/components/redesign/glyphs";
 import type { DeploymentRecord, Project, ProjectProgress } from "@/types/project";
+
+interface LiveVercelDeployment {
+  uid: string;
+  name: string;
+  url: string;
+  state: string;
+  created: number;
+  target?: "production" | "staging" | "preview" | null;
+  inspectorUrl?: string | null;
+}
 
 export function DeploymentsTab({
   project,
   progress,
   onAddDeployment,
   onDeleteDeployment,
+  onSaveVercelProjectId,
 }: {
   project: Project;
   progress: ProjectProgress | null;
@@ -22,6 +33,7 @@ export function DeploymentsTab({
     notes?: string;
   }) => Promise<void>;
   onDeleteDeployment: (deploymentId: string) => Promise<void>;
+  onSaveVercelProjectId?: (vercelProjectId: string | null) => Promise<void>;
 }) {
   const deployments = progress?.deployments ?? [];
   const prodDeployment = deployments.find((d) => d.environment === "production");
@@ -40,6 +52,146 @@ export function DeploymentsTab({
   const [provider, setProvider] = useState("Vercel");
   const [deployUrl, setDeployUrl] = useState("");
   const [deployNotes, setDeployNotes] = useState("");
+
+  const savedVercelProjectId =
+    progress?.vercelProjectId ?? project.vercelProjectId ?? null;
+  const [prevSavedId, setPrevSavedId] = useState<string | null>(savedVercelProjectId);
+  const [vercelIdInput, setVercelIdInput] = useState(savedVercelProjectId ?? "");
+  const [isSavingVercelId, setIsSavingVercelId] = useState(false);
+  const [liveVercelState, setLiveVercelState] = useState<{
+    loading: boolean;
+    configured: boolean;
+    deployments: LiveVercelDeployment[];
+    error?: string;
+  }>({
+    loading: false,
+    configured: false,
+    deployments: [],
+  });
+
+  if (savedVercelProjectId !== prevSavedId) {
+    setPrevSavedId(savedVercelProjectId);
+    setVercelIdInput(savedVercelProjectId ?? "");
+  }
+
+  const fetchLiveProjectDeployments = async () => {
+    if (!savedVercelProjectId) {
+      setLiveVercelState({ loading: false, configured: false, deployments: [] });
+      return;
+    }
+    setLiveVercelState((prev) => ({ ...prev, loading: true, error: undefined }));
+    try {
+      const res = await fetch(`/api/projects/${project.slug}/deployments`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setLiveVercelState({
+          loading: false,
+          configured: true,
+          deployments: [],
+          error:
+            res.status === 401
+              ? "Sign in to load live Vercel deployments."
+              : "Unable to load live Vercel deployments.",
+        });
+        return;
+      }
+      const json = (await res.json()) as {
+        vercel?: {
+          configured: boolean;
+          deployments: LiveVercelDeployment[];
+          error?: string;
+        };
+      };
+      setLiveVercelState({
+        loading: false,
+        configured: Boolean(json.vercel?.configured),
+        deployments: json.vercel?.deployments ?? [],
+        error: json.vercel?.error,
+      });
+    } catch {
+      setLiveVercelState({
+        loading: false,
+        configured: true,
+        deployments: [],
+        error: "Network error while fetching Vercel deployments.",
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (!savedVercelProjectId) {
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      setLiveVercelState((prev) => ({ ...prev, loading: true, error: undefined }));
+      try {
+        const res = await fetch(`/api/projects/${project.slug}/deployments`, {
+          cache: "no-store",
+        });
+        if (!active) return;
+        if (!res.ok) {
+          setLiveVercelState({
+            loading: false,
+            configured: true,
+            deployments: [],
+          });
+          return;
+        }
+        const json = (await res.json()) as {
+          vercel?: {
+            configured: boolean;
+            deployments: LiveVercelDeployment[];
+            error?: string;
+          };
+        };
+        if (!active) return;
+        setLiveVercelState({
+          loading: false,
+          configured: Boolean(json.vercel?.configured),
+          deployments: json.vercel?.deployments ?? [],
+          error: json.vercel?.error,
+        });
+      } catch {
+        if (active) {
+          setLiveVercelState({
+            loading: false,
+            configured: true,
+            deployments: [],
+          });
+        }
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [project.slug, savedVercelProjectId]);
+
+  const handleSaveMapping = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSaveVercelProjectId) return;
+    setIsSavingVercelId(true);
+    try {
+      const next = vercelIdInput.trim() || null;
+      await onSaveVercelProjectId(next);
+    } finally {
+      setIsSavingVercelId(false);
+    }
+  };
+
+  const handleClearMapping = async () => {
+    if (!onSaveVercelProjectId) return;
+    setIsSavingVercelId(true);
+    try {
+      setVercelIdInput("");
+      await onSaveVercelProjectId(null);
+      setLiveVercelState({ loading: false, configured: false, deployments: [] });
+    } finally {
+      setIsSavingVercelId(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,6 +311,116 @@ export function DeploymentsTab({
           )}
         </section>
       </div>
+
+      {/* Project-Level Vercel Integration Mapping */}
+      <Panel
+        titleId="vercel-mapping-title"
+        title="Vercel Project Integration"
+        actions={
+          savedVercelProjectId ? (
+            <Button
+              type="button"
+              size="s"
+              variant="ghost"
+              loading={liveVercelState.loading}
+              icon={<RefreshCw size={12} />}
+              onClick={fetchLiveProjectDeployments}
+            >
+              Refresh
+            </Button>
+          ) : null
+        }
+      >
+        <div className="p-4 sm:p-5 space-y-4">
+          <form onSubmit={handleSaveMapping} className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <label
+                htmlFor="vercel-project-id"
+                className="block text-2xs font-medium text-fg3 mb-1"
+              >
+                Project-Specific Vercel Project ID
+              </label>
+              <input
+                id="vercel-project-id"
+                type="text"
+                value={vercelIdInput}
+                onChange={(e) => setVercelIdInput(e.target.value)}
+                placeholder="prj_... (leave empty if not deployed on Vercel)"
+                className="h-8 w-full rounded-ctl border border-edge bg-inset px-2.5 font-mono text-xs text-fg focus-visible:border-sodium focus-visible:outline-none"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="s"
+              loading={isSavingVercelId}
+              disabled={!onSaveVercelProjectId}
+            >
+              Save Mapping
+            </Button>
+            {savedVercelProjectId && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="s"
+                loading={isSavingVercelId}
+                disabled={!onSaveVercelProjectId}
+                onClick={handleClearMapping}
+              >
+                Clear
+              </Button>
+            )}
+          </form>
+
+          {!savedVercelProjectId ? (
+            <div className="flex items-start gap-2.5 rounded-ctl border border-line bg-inset p-3 text-xs text-fg3">
+              <Link2Off size={14} className="mt-0.5 shrink-0" aria-hidden />
+              <p>
+                No Vercel project mapping configured for this workspace. Enter this
+                project&apos;s own Vercel Project ID above to inspect its deployments, or
+                log manual deployments below.
+              </p>
+            </div>
+          ) : liveVercelState.error ? (
+            <p className="rounded-ctl border border-break/40 bg-inset px-3 py-2 text-xs text-break">
+              {liveVercelState.error}
+            </p>
+          ) : liveVercelState.deployments.length === 0 ? (
+            <p className="text-2xs text-fg3">
+              {liveVercelState.loading
+                ? "Loading deployments for mapped Vercel project..."
+                : liveVercelState.configured
+                  ? `No deployments returned for ${savedVercelProjectId}.`
+                  : `Mapped to ${savedVercelProjectId}. Configure VERCEL_TOKEN on the server to fetch live deployments.`}
+            </p>
+          ) : (
+            <ul className="divide-y divide-line rounded-ctl border border-line bg-inset">
+              {liveVercelState.deployments.map((d) => (
+                <li
+                  key={d.uid}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-medium text-fg">{d.name}</span>
+                    <span className="ml-2 font-mono text-2xs text-fg3">
+                      {d.state} {d.target ? `· ${d.target}` : ""}
+                    </span>
+                  </div>
+                  <a
+                    href={d.url.startsWith("http") ? d.url : `https://${d.url}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-2xs text-sodium-text hover:underline"
+                  >
+                    <span>Visit</span>
+                    <ArrowUpRight size={11} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
 
       {/* Add Deployment Form */}
       <Panel titleId="add-deploy-title" title="Register Deployment Record">

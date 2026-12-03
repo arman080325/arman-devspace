@@ -1,34 +1,14 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { matchesProjectSearch } from "@/lib/project-search";
 import { getAllProjects } from "@/services/devspace-store";
-import type { Difficulty, Project } from "@/types/project";
+import type { Difficulty } from "@/types/project";
 
 const DIFFICULTY_RANK: Record<Difficulty, number> = {
   beginner: 1,
   intermediate: 2,
   advanced: 3,
 };
-
-function matchesSearch(project: Project, rawQuery: string): boolean {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return true;
-  const numQuery = q.replace(/^#/, "");
-  if (String(project.number) === numQuery) return true;
-
-  const haystack = [
-    project.title,
-    project.slug,
-    project.description,
-    project.category,
-    project.originalRepoUrl ?? "",
-    ...project.technologies,
-    ...project.recommendedStack,
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return haystack.includes(q);
-}
 
 export async function GET(request: Request) {
   const user = await getSessionUser();
@@ -54,7 +34,12 @@ export async function GET(request: Request) {
 
   const filtered = allProjects.filter((project) => {
     if (!includePlaceholders && project.isPlaceholder) return false;
-    if (search && !matchesSearch(project, search)) return false;
+    if (
+      search &&
+      !matchesProjectSearch(project, search, { includeExtendedFields: true })
+    ) {
+      return false;
+    }
     if (difficulty !== "all" && project.difficulty !== difficulty) return false;
     if (category !== "all" && project.category.toLowerCase() !== category.toLowerCase()) {
       return false;

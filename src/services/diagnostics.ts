@@ -5,7 +5,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/server";
 import { isSafeHttpUrl } from "@/lib/validations";
 import { getGitHubRateLimitStatus } from "@/services/github";
 import {
-  fetchVercelDeployments,
+  fetchPlatformVercelDeployments,
   isVercelConfigured,
   type VercelDeploymentItem,
 } from "@/services/vercel";
@@ -264,7 +264,7 @@ export async function getOperationalDiagnostics(options?: {
   let latestDeployments: VercelDiagnostics["latestDeployments"];
 
   if (vercelConfigured && options?.probeVercel) {
-    const result = await fetchVercelDeployments({ limit: 3, timeoutMs: 4000 });
+    const result = await fetchPlatformVercelDeployments({ limit: 3, timeoutMs: 4000 });
     if (result.error) {
       vercelState = "error";
       vercelError = result.error;

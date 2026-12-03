@@ -156,6 +156,7 @@ export async function updateProjectProgress(
     completionPercentage?: number;
     localClonePath?: string | null;
     deploymentUrl?: string | null;
+    vercelProjectId?: string | null;
     originalArchitecture?: string | null;
     modernizationArchitecture?: string | null;
     technicalDocumentation?: string | null;

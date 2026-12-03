@@ -47,6 +47,12 @@ export async function PATCH(
         ? null
         : input.deploymentUrl;
   }
+  if (input.vercelProjectId !== undefined) {
+    patch.vercelProjectId =
+      input.vercelProjectId === null || input.vercelProjectId === ""
+        ? null
+        : sanitizePlainText(input.vercelProjectId);
+  }
   if (input.originalArchitecture !== undefined) {
     patch.originalArchitecture =
       input.originalArchitecture === null
