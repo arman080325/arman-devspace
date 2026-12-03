@@ -554,6 +554,7 @@ export async function getAllProjects(userId?: string | null): Promise<Project[]>
       testingSummary: userProgress?.testingSummary ?? null,
       localClonePath: userProgress?.localClonePath ?? null,
       deploymentUrl: userProgress?.deploymentUrl ?? null,
+      vercelProjectId: userProgress?.vercelProjectId ?? null,
       bookmarked: userProgress?.bookmarked ?? false,
       completionPercentage: userProgress?.completionPercentage ?? 0,
       lastAccessedAt: toIsoStringOrNull(userProgress?.lastAccessedAt),
@@ -628,6 +629,7 @@ export async function getProjectDetail(
     testingSummary: userProgress?.testingSummary ?? null,
     localClonePath: userProgress?.localClonePath ?? null,
     deploymentUrl: userProgress?.deploymentUrl ?? null,
+    vercelProjectId: userProgress?.vercelProjectId ?? null,
     bookmarked: userProgress?.bookmarked ?? false,
     completionPercentage: userProgress?.completionPercentage ?? 0,
     lastAccessedAt: toIsoStringOrNull(userProgress?.lastAccessedAt),
@@ -676,6 +678,7 @@ export async function getProjectDetail(
       completionPercentage: userProgress?.completionPercentage ?? 0,
       localClonePath: userProgress?.localClonePath ?? null,
       deploymentUrl: userProgress?.deploymentUrl ?? null,
+      vercelProjectId: userProgress?.vercelProjectId ?? null,
       originalArchitecture: userProgress?.originalArchitecture ?? null,
       modernizationArchitecture: userProgress?.modernizationArchitecture ?? null,
       technicalDocumentation: userProgress?.technicalDocumentation ?? null,
@@ -1018,6 +1021,7 @@ export async function updateProjectProgress(
     completionPercentage?: number;
     localClonePath?: string | null;
     deploymentUrl?: string | null;
+    vercelProjectId?: string | null;
     originalArchitecture?: string | null;
     modernizationArchitecture?: string | null;
     technicalDocumentation?: string | null;
@@ -1073,6 +1077,10 @@ export async function updateProjectProgress(
           patch.deploymentUrl !== undefined
             ? patch.deploymentUrl
             : (existing?.deploymentUrl ?? null),
+        vercelProjectId:
+          patch.vercelProjectId !== undefined
+            ? patch.vercelProjectId
+            : (existing?.vercelProjectId ?? null),
         originalArchitecture:
           patch.originalArchitecture !== undefined
             ? patch.originalArchitecture
@@ -1101,6 +1109,7 @@ export async function updateProjectProgress(
         bookmarked: patch.bookmarked ?? false,
         localClonePath: patch.localClonePath ?? null,
         deploymentUrl: patch.deploymentUrl ?? null,
+        vercelProjectId: patch.vercelProjectId ?? null,
         originalArchitecture: patch.originalArchitecture ?? null,
         modernizationArchitecture: patch.modernizationArchitecture ?? null,
         technicalDocumentation: patch.technicalDocumentation ?? null,
@@ -1123,6 +1132,13 @@ export async function updateProjectProgress(
     }
     if (patch.deploymentUrl !== undefined) {
       summaryParts.push("Updated deployment URL");
+    }
+    if (patch.vercelProjectId !== undefined) {
+      summaryParts.push(
+        patch.vercelProjectId
+          ? "Configured project Vercel ID"
+          : "Cleared project Vercel ID",
+      );
     }
     if (
       patch.originalArchitecture !== undefined ||
@@ -1153,6 +1169,7 @@ export async function updateProjectProgress(
       bookmarked: updated.bookmarked,
       localClonePath: updated.localClonePath,
       deploymentUrl: updated.deploymentUrl,
+      vercelProjectId: updated.vercelProjectId,
       originalArchitecture: updated.originalArchitecture,
       modernizationArchitecture: updated.modernizationArchitecture,
       technicalDocumentation: updated.technicalDocumentation,

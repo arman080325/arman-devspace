@@ -10,7 +10,7 @@ import {
   updateActivitySummary,
 } from "@/services/devspace-store";
 import { fetchRepositoryWorkflowRuns } from "@/services/github";
-import { fetchVercelDeployments, isVercelConfigured } from "@/services/vercel";
+import { fetchProjectVercelDeployments, isVercelConfigured } from "@/services/vercel";
 import type {
   ActivityCategory,
   ActivityEvent,
@@ -483,6 +483,7 @@ export async function syncProjectActivityIntelligence(
     title: string;
     verifiedRepoUrl: string | null;
     originalRepoUrl: string | null;
+    vercelProjectId?: string | null;
     isArchived?: boolean;
     latestReleaseTag?: string | null;
   }> = [];
@@ -497,6 +498,7 @@ export async function syncProjectActivityIntelligence(
           title: detail.project.title,
           verifiedRepoUrl: detail.project.verifiedRepoUrl,
           originalRepoUrl: detail.project.originalRepoUrl,
+          vercelProjectId: detail.progress?.vercelProjectId ?? null,
           isArchived: detail.project.repositoryMetadata?.isArchived,
           latestReleaseTag: detail.project.repositoryMetadata?.latestRelease?.tagName,
         },
@@ -514,6 +516,7 @@ export async function syncProjectActivityIntelligence(
         title: p.title,
         verifiedRepoUrl: p.verifiedRepoUrl,
         originalRepoUrl: p.originalRepoUrl,
+        vercelProjectId: p.vercelProjectId ?? null,
         isArchived: p.repositoryMetadata?.isArchived,
         latestReleaseTag: p.repositoryMetadata?.latestRelease?.tagName,
       }));
@@ -525,6 +528,7 @@ export async function syncProjectActivityIntelligence(
         title: p.title,
         verifiedRepoUrl: p.verifiedRepoUrl,
         originalRepoUrl: p.originalRepoUrl,
+        vercelProjectId: p.vercelProjectId ?? null,
         isArchived: p.repositoryMetadata?.isArchived,
         latestReleaseTag: p.repositoryMetadata?.latestRelease?.tagName,
       }));
@@ -629,62 +633,68 @@ export async function syncProjectActivityIntelligence(
     }
   }
 
-  // Vercel deployment check
+  // Vercel deployment check: attribute strictly by explicit per-project Vercel project ID
   if (isVercelConfigured()) {
-    try {
-      const vResult = await fetchVercelDeployments({ limit: 8 });
-      if (vResult.configured && vResult.deployments.length > 0) {
+    const mappedProjects = projectsToCheck.filter((p) =>
+      Boolean(p.vercelProjectId?.trim()),
+    );
+    for (const proj of mappedProjects) {
+      const configuredProjectId = proj.vercelProjectId!.trim();
+      try {
+        const vResult = await fetchProjectVercelDeployments({
+          vercelProjectId: configuredProjectId,
+          limit: 5,
+        });
+        if (!vResult.configured || vResult.deployments.length === 0) {
+          continue;
+        }
         for (const dep of vResult.deployments) {
-          // Attempt to match deployment to a project by slug/title
-          const matchedProj =
-            projectsToCheck.find(
-              (p) =>
-                dep.name.toLowerCase().includes(p.slug.toLowerCase()) ||
-                p.slug.toLowerCase().includes(dep.name.toLowerCase()),
-            ) || projectsToCheck[0];
+          // If the Vercel payload includes projectId, enforce exact match
+          if (dep.projectId && dep.projectId !== configuredProjectId) {
+            continue;
+          }
 
-          if (matchedProj) {
-            let severity: ActivitySeverity = "info";
-            let type = "vercel.deployment.ready";
-            if (dep.state === "READY") {
-              severity = "success";
-              type = "vercel.deployment.ready";
-            } else if (dep.state === "ERROR") {
-              severity = "critical";
-              type = "vercel.deployment.failed";
-            } else if (dep.state === "CANCELED") {
-              severity = "warning";
-              type = "vercel.deployment.canceled";
-            }
+          let severity: ActivitySeverity = "info";
+          let type = "vercel.deployment.ready";
+          if (dep.state === "READY") {
+            severity = "success";
+            type = "vercel.deployment.ready";
+          } else if (dep.state === "ERROR") {
+            severity = "critical";
+            type = "vercel.deployment.failed";
+          } else if (dep.state === "CANCELED") {
+            severity = "warning";
+            type = "vercel.deployment.canceled";
+          }
 
-            const res = await ingestActivityEvent({
-              userId,
-              projectId: matchedProj.id,
-              category: "deployment",
-              type,
-              severity,
-              title: `Vercel Deployment ${dep.state.toLowerCase()}: ${dep.name}`,
-              description: `Deployment to ${dep.url} is ${dep.state.toLowerCase()}.`,
-              sourceProvider: "vercel",
-              externalId: dep.uid,
-              dedupKey: `vercel:deploy:${dep.uid}:${dep.state}`,
-              actionUrl: dep.inspectorUrl || `https://${dep.url}`,
-              metadata: {
-                uid: dep.uid,
-                state: dep.state,
-                url: dep.url,
-              },
-            });
+          const res = await ingestActivityEvent({
+            userId,
+            projectId: proj.id,
+            category: "deployment",
+            type,
+            severity,
+            title: `Vercel Deployment ${dep.state.toLowerCase()}: ${dep.name}`,
+            description: `Deployment to ${dep.url} is ${dep.state.toLowerCase()}.`,
+            sourceProvider: "vercel",
+            externalId: dep.uid,
+            dedupKey: `vercel:deploy:${dep.uid}:${dep.state}`,
+            actionUrl: dep.inspectorUrl || `https://${dep.url}`,
+            metadata: {
+              uid: dep.uid,
+              vercelProjectId: configuredProjectId,
+              state: dep.state,
+              url: dep.url,
+            },
+          });
 
-            if (res.created) {
-              newEventsCount++;
-              vercelEventsCount++;
-            }
+          if (res.created) {
+            newEventsCount++;
+            vercelEventsCount++;
           }
         }
+      } catch {
+        // Non-blocking Vercel errors
       }
-    } catch {
-      // Non-blocking Vercel errors
     }
   }
 

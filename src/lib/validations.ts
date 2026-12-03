@@ -131,6 +131,16 @@ export const projectProgressUpdateSchema = z.object({
     })
     .nullable()
     .optional(),
+  vercelProjectId: z
+    .string()
+    .trim()
+    .max(120, "Vercel Project ID must be under 120 characters.")
+    .refine((val) => val === "" || /^[a-zA-Z0-9_-]+$/.test(val), {
+      message:
+        "Vercel Project ID may only contain letters, numbers, hyphens, and underscores.",
+    })
+    .nullable()
+    .optional(),
   originalArchitecture: z.string().max(12000).nullable().optional(),
   modernizationArchitecture: z.string().max(12000).nullable().optional(),
   technicalDocumentation: z.string().max(20000).nullable().optional(),

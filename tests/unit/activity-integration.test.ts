@@ -85,7 +85,30 @@ describe("Activity Center End-to-End Intelligence Integration", () => {
           },
         },
       },
-      progress: null,
+      progress: {
+        projectId: "project-1",
+        userId: "user-arman",
+        status: "in-development",
+        completionPercentage: 40,
+        localClonePath: null,
+        deploymentUrl: null,
+        vercelProjectId: "prj_audio_123",
+        originalArchitecture: null,
+        modernizationArchitecture: null,
+        technicalDocumentation: null,
+        testingSummary: null,
+        startedAt: null,
+        completedAt: null,
+        lastAccessedAt: new Date().toISOString(),
+        notes: [],
+        tasks: [],
+        roadmap: [],
+        milestones: [],
+        screenshots: [],
+        deployments: [],
+        activities: [],
+        bookmarked: false,
+      },
     });
   });
 
@@ -112,11 +135,12 @@ describe("Activity Center End-to-End Intelligence Integration", () => {
     });
 
     vi.spyOn(vercelService, "isVercelConfigured").mockReturnValue(true);
-    vi.spyOn(vercelService, "fetchVercelDeployments").mockResolvedValue({
+    vi.spyOn(vercelService, "fetchProjectVercelDeployments").mockResolvedValue({
       configured: true,
       deployments: [
         {
           uid: "dpl_vercel_001",
+          projectId: "prj_audio_123",
           name: "audio-analysis-engine",
           url: "audio-analysis.vercel.app",
           created: Date.now(),
@@ -177,11 +201,12 @@ describe("Activity Center End-to-End Intelligence Integration", () => {
     });
 
     vi.spyOn(vercelService, "isVercelConfigured").mockReturnValue(true);
-    vi.spyOn(vercelService, "fetchVercelDeployments").mockResolvedValue({
+    vi.spyOn(vercelService, "fetchProjectVercelDeployments").mockResolvedValue({
       configured: true,
       deployments: [
         {
           uid: "dpl_vercel_001",
+          projectId: "prj_audio_123",
           name: "audio-analysis-engine",
           url: "audio-analysis.vercel.app",
           created: Date.now(),
@@ -223,5 +248,113 @@ describe("Activity Center End-to-End Intelligence Integration", () => {
     expect(result.synced).toBe(true);
     // Release still indexed from metadata
     expect(result.newEventsCount).toBe(1);
+  });
+
+  it("never attributes central platform or unmatched Vercel deployments to Project #001 or unmapped projects", async () => {
+    vi.spyOn(devspaceStore, "getAllProjects").mockResolvedValue([
+      {
+        id: "project-1",
+        number: 1,
+        slug: "online-bookstore",
+        title: "Online Bookstore",
+        description: "Test",
+        difficulty: "beginner",
+        category: "E-Commerce",
+        originalRepoUrl: "https://github.com/org/bookstore",
+        verifiedRepoUrl: "https://github.com/org/bookstore",
+        technologies: [],
+        status: "in-development",
+        verificationStatus: "verified",
+        isPlaceholder: false,
+        learningObjectives: [],
+        existingFeatures: [],
+        missingFeatures: [],
+        recommendedStack: [],
+        vercelProjectId: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+
+    vi.spyOn(githubService, "fetchRepositoryWorkflowRuns").mockResolvedValue({
+      available: true,
+      totalCount: 1,
+      runs: [
+        {
+          id: 8001,
+          name: "Bookstore CI",
+          status: "completed",
+          conclusion: "success",
+          branch: "main",
+          commitSha: "abc1234",
+          commitShortSha: "abc1234",
+          url: "https://github.com/org/bookstore/actions/runs/8001",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          event: "push",
+          actor: "dev",
+        },
+      ],
+    });
+
+    vi.spyOn(vercelService, "isVercelConfigured").mockReturnValue(true);
+    const projectFetchSpy = vi
+      .spyOn(vercelService, "fetchProjectVercelDeployments")
+      .mockResolvedValue({
+        configured: true,
+        deployments: [
+          {
+            uid: "dpl_central_platform",
+            projectId: "prj_central_devspace",
+            name: "arman-devspace",
+            url: "arman-devspace.vercel.app",
+            created: Date.now(),
+            state: "READY",
+          },
+        ],
+      });
+
+    const result = await syncProjectActivityIntelligence("user-arman");
+
+    expect(result.synced).toBe(true);
+    expect(result.details?.githubActionsEvents).toBe(1);
+    expect(result.details?.vercelEvents).toBe(0);
+    expect(projectFetchSpy).not.toHaveBeenCalled();
+
+    const feed = await getActivityFeed("user-arman");
+    expect(feed.events.some((e) => e.sourceProvider === "vercel")).toBe(false);
+    expect(feed.events.some((e) => e.sourceProvider === "github")).toBe(true);
+  });
+
+  it("ignores Vercel deployments whose returned projectId does not match the mapped project ID", async () => {
+    vi.spyOn(githubService, "fetchRepositoryWorkflowRuns").mockResolvedValue({
+      available: false,
+      totalCount: 0,
+      runs: [],
+    });
+
+    vi.spyOn(vercelService, "isVercelConfigured").mockReturnValue(true);
+    vi.spyOn(vercelService, "fetchProjectVercelDeployments").mockResolvedValue({
+      configured: true,
+      deployments: [
+        {
+          uid: "dpl_wrong_proj",
+          projectId: "prj_central_devspace",
+          name: "arman-devspace",
+          url: "arman-devspace.vercel.app",
+          created: Date.now(),
+          state: "READY",
+        },
+      ],
+    });
+
+    const result = await syncProjectActivityIntelligence(
+      "user-arman",
+      "audio-analysis-engine",
+    );
+
+    expect(result.details?.vercelEvents).toBe(0);
+    const feed = await getActivityFeed("user-arman");
+    expect(feed.events.some((e) => e.sourceProvider === "vercel")).toBe(false);
   });
 });

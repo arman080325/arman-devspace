@@ -12,7 +12,7 @@ import {
   type GitHubWorkflowRunsResult,
 } from "@/services/github";
 import {
-  fetchVercelDeployments,
+  fetchProjectVercelDeployments,
   isVercelConfigured,
   type VercelDeploymentsResult,
 } from "@/services/vercel";
@@ -43,11 +43,15 @@ export async function GET(
     }
   }
 
-  // Live Vercel deployments if configured
+  // Live Vercel deployments strictly for explicitly mapped project
+  const mappedVercelProjectId = detail?.progress?.vercelProjectId?.trim() || null;
   let vercelResult: VercelDeploymentsResult = { configured: false, deployments: [] };
-  if (isVercelConfigured()) {
+  if (isVercelConfigured() && mappedVercelProjectId) {
     try {
-      vercelResult = await fetchVercelDeployments({ limit: 5 });
+      vercelResult = await fetchProjectVercelDeployments({
+        vercelProjectId: mappedVercelProjectId,
+        limit: 5,
+      });
     } catch {
       vercelResult = { configured: true, deployments: [] };
     }

@@ -9,6 +9,7 @@ export type VercelDeploymentState =
 
 export interface VercelDeploymentItem {
   uid: string;
+  projectId?: string;
   name: string;
   url: string;
   state: VercelDeploymentState;
@@ -38,7 +39,7 @@ export function isVercelConfigured(): boolean {
   return Boolean(token && token.length > 0);
 }
 
-export async function fetchVercelDeployments(options?: {
+async function requestVercelDeployments(options: {
   projectId?: string;
   limit?: number;
   timeoutMs?: number;
@@ -53,9 +54,9 @@ export async function fetchVercelDeployments(options?: {
   }
 
   const teamId = process.env.VERCEL_TEAM_ID?.trim();
-  const projectId = options?.projectId || process.env.VERCEL_PROJECT_ID?.trim();
-  const limit = Math.max(1, Math.min(options?.limit ?? 10, 50));
-  const timeoutMs = options?.timeoutMs ?? 8000;
+  const projectId = options.projectId?.trim() || undefined;
+  const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
+  const timeoutMs = options.timeoutMs ?? 8000;
 
   const params = new URLSearchParams();
   params.set("limit", String(limit));
@@ -117,6 +118,7 @@ export async function fetchVercelDeployments(options?: {
     const data = (await response.json()) as {
       deployments?: Array<{
         uid: string;
+        projectId?: string;
         name: string;
         url: string;
         state?: VercelDeploymentState;
@@ -132,6 +134,7 @@ export async function fetchVercelDeployments(options?: {
 
     const deployments: VercelDeploymentItem[] = (data.deployments || []).map((d) => ({
       uid: d.uid,
+      ...(d.projectId ? { projectId: d.projectId } : {}),
       name: d.name,
       url: d.url.startsWith("http") ? d.url : `https://${d.url}`,
       state: d.readyState || d.state || "READY",
@@ -169,4 +172,66 @@ export async function fetchVercelDeployments(options?: {
           : "Failed to connect to Vercel API.",
     };
   }
+}
+
+/**
+ * Retrieves deployments for the central Arman's Devspace platform infrastructure
+ * using the global `VERCEL_PROJECT_ID` environment variable.
+ */
+export async function fetchPlatformVercelDeployments(options?: {
+  limit?: number;
+  timeoutMs?: number;
+}): Promise<VercelDeploymentsResult> {
+  return requestVercelDeployments({
+    projectId: process.env.VERCEL_PROJECT_ID?.trim(),
+    limit: options?.limit,
+    timeoutMs: options?.timeoutMs,
+  });
+}
+
+/**
+ * Retrieves deployments strictly for an explicitly mapped catalogue project.
+ * Never falls back to the global `VERCEL_PROJECT_ID` platform variable.
+ */
+export async function fetchProjectVercelDeployments(options: {
+  vercelProjectId?: string | null;
+  limit?: number;
+  timeoutMs?: number;
+}): Promise<VercelDeploymentsResult> {
+  if (!isVercelConfigured()) {
+    return {
+      configured: false,
+      deployments: [],
+      error: "Vercel integration is not configured (VERCEL_TOKEN missing).",
+    };
+  }
+
+  const explicitProjectId = options.vercelProjectId?.trim();
+  if (!explicitProjectId) {
+    return {
+      configured: false,
+      deployments: [],
+    };
+  }
+
+  return requestVercelDeployments({
+    projectId: explicitProjectId,
+    limit: options.limit,
+    timeoutMs: options.timeoutMs,
+  });
+}
+
+/**
+ * Backward-compatible alias for central platform deployment diagnostics.
+ */
+export async function fetchVercelDeployments(options?: {
+  projectId?: string;
+  limit?: number;
+  timeoutMs?: number;
+}): Promise<VercelDeploymentsResult> {
+  return requestVercelDeployments({
+    projectId: options?.projectId || process.env.VERCEL_PROJECT_ID?.trim(),
+    limit: options?.limit,
+    timeoutMs: options?.timeoutMs,
+  });
 }
